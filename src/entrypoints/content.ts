@@ -1,7 +1,9 @@
 import { defineContentScript } from "#imports"
+import { matchesAutoTranslateHost } from "@/shared/auto-translate-hosts"
 import { resolveUiLocale } from "@/shared/i18n"
 import { isOpenReadMessage, messageError, sendRuntimeMessage, type OpenReadResponse } from "@/shared/messages"
 import { CONFIG_STORAGE_KEY } from "@/shared/storage-keys"
+import { getActiveProvider, type UserConfig } from "@/shared/types"
 import { InputTranslator } from "@/content/input-translator"
 import { PageTranslator } from "@/content/page-translator"
 import { SelectionTranslator } from "@/content/selection-translator"
@@ -38,11 +40,11 @@ export default defineContentScript({
     window.__OPENREAD_SITE_RULE_INSPECTOR__ = siteRuleInspector
     inputTranslator.start()
     selectionTranslator.start()
-    void refreshContentTranslatorConfig(inputTranslator, selectionTranslator)
+    void refreshContentTranslatorConfig(translator, inputTranslator, selectionTranslator)
 
     chrome.storage.onChanged.addListener((changes, areaName) => {
       if (areaName === "local" && CONFIG_STORAGE_KEY in changes) {
-        void refreshContentTranslatorConfig(inputTranslator, selectionTranslator)
+        void refreshContentTranslatorConfig(translator, inputTranslator, selectionTranslator)
       }
     })
 
@@ -145,6 +147,7 @@ async function getPageSiteRuleStatus(): Promise<PageSiteRuleStatus> {
 }
 
 async function refreshContentTranslatorConfig(
+  translator: PageTranslator,
   inputTranslator: InputTranslator,
   selectionTranslator: SelectionTranslator,
 ): Promise<void> {
@@ -158,8 +161,53 @@ async function refreshContentTranslatorConfig(
       config.progressPosition,
     )
     selectionTranslator.setPageProvider(config.activeProviderId, uiLocale)
+    await maybeAutoTranslatePage(translator, inputTranslator, selectionTranslator, config)
   }
   catch {
     // Keep the default local state on browser-owned pages or early runtime races.
   }
+}
+
+async function maybeAutoTranslatePage(
+  translator: PageTranslator,
+  inputTranslator: InputTranslator,
+  selectionTranslator: SelectionTranslator,
+  config: UserConfig,
+): Promise<void> {
+  if (translator.getState().isActive) {
+    return
+  }
+  if (!matchesAutoTranslateHost(window.location.hostname, config.autoTranslateHosts)) {
+    return
+  }
+  if (!canAutoTranslate(config)) {
+    return
+  }
+
+  const uiLocale = resolveUiLocale(config.uiLocale)
+  inputTranslator.setPageProvider(
+    config.activeProviderId,
+    uiLocale,
+    config.inputTranslationEnabled,
+    config.progressPosition,
+  )
+  selectionTranslator.setPageProvider(config.activeProviderId, uiLocale)
+
+  await translator.start({
+    providerId: config.activeProviderId,
+    displayMode: "translation",
+    inputTranslationEnabled: config.inputTranslationEnabled,
+    progressPosition: config.progressPosition,
+    uiLocale,
+  })
+}
+
+function canAutoTranslate(config: UserConfig): boolean {
+  const provider = getActiveProvider(config)
+  return Boolean(
+    provider.baseUrl.trim()
+    && provider.apiKey.trim()
+    && provider.model.trim()
+    && config.targetLanguage.trim(),
+  )
 }

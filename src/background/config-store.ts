@@ -1,5 +1,6 @@
 import { CONFIG_STORAGE_KEY } from "@/shared/storage-keys"
 import { isUiLocalePreference } from "@/shared/i18n"
+import { normalizeAutoTranslateHosts } from "@/shared/auto-translate-hosts"
 import {
   DEFAULT_PROVIDER_CONFIG,
   DEFAULT_USER_CONFIG,
@@ -11,6 +12,24 @@ import {
 } from "@/shared/types"
 
 type LegacyStoredConfig = Partial<UserConfig> & Partial<ProviderConfig>
+
+const LEGACY_DEFAULT_SYSTEM_PROMPTS = new Set([
+  `You are a careful bilingual web translation engine.
+Translate the user's HTML fragment into {{targetLanguage}}.
+Keep the original HTML tag structure, links, emphasis, line breaks, safe inline spans, and inline code tags such as code, kbd, samp, and var.
+Only translate human-readable text nodes.
+Do not translate text inside code, kbd, samp, or var tags.
+Do not add explanations, markdown fences, or surrounding commentary.
+Return only the translated HTML fragment.`,
+  `You are a careful bilingual web translation engine.
+Translate the user's HTML fragment into {{targetLanguage}}.
+Keep the original HTML tag structure, links, emphasis, line breaks, safe inline spans, inline style attributes, and inline code tags such as code, kbd, samp, and var.
+Preserve stock tickers, arrows (↑ ↓), signs, and percentages exactly as written in the source.
+Only translate human-readable text nodes.
+Do not translate text inside code, kbd, samp, or var tags.
+Do not add explanations, markdown fences, or surrounding commentary.
+Return only the translated HTML fragment.`,
+])
 
 export async function getConfig(): Promise<UserConfig> {
   const result = await chrome.storage.local.get(CONFIG_STORAGE_KEY)
@@ -53,11 +72,12 @@ function normalizeConfig(raw: LegacyStoredConfig | undefined): UserConfig {
   return {
     providers,
     activeProviderId,
+    autoTranslateHosts: normalizeAutoTranslateHosts(raw?.autoTranslateHosts),
     inputTranslationEnabled: typeof raw?.inputTranslationEnabled === "boolean"
       ? raw.inputTranslationEnabled
       : DEFAULT_USER_CONFIG.inputTranslationEnabled,
     targetLanguage: (raw?.targetLanguage ?? DEFAULT_USER_CONFIG.targetLanguage).trim(),
-    systemPrompt: raw?.systemPrompt ?? DEFAULT_USER_CONFIG.systemPrompt,
+    systemPrompt: normalizeSystemPrompt(raw?.systemPrompt),
     userPrompt: raw?.userPrompt ?? DEFAULT_USER_CONFIG.userPrompt,
     progressPosition: normalizeProgressPosition(raw?.progressPosition),
     uiLocale: isUiLocalePreference(raw?.uiLocale) ? raw.uiLocale : DEFAULT_USER_CONFIG.uiLocale,
@@ -68,6 +88,13 @@ function normalizeProgressPosition(value: unknown): ProgressPosition {
   return typeof value === "string" && PROGRESS_POSITIONS.includes(value as ProgressPosition)
     ? value as ProgressPosition
     : DEFAULT_USER_CONFIG.progressPosition
+}
+
+function normalizeSystemPrompt(value: unknown): string {
+  if (typeof value !== "string" || !value.trim() || LEGACY_DEFAULT_SYSTEM_PROMPTS.has(value)) {
+    return DEFAULT_USER_CONFIG.systemPrompt
+  }
+  return value
 }
 
 function normalizeProviders(raw: LegacyStoredConfig | undefined): ProviderConfig[] {

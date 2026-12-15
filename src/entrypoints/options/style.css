@@ -126,10 +126,19 @@ body {
   gap: 7px;
 }
 
-.field span {
+.field > span {
   color: var(--or-text-subtle);
   font-size: 13px;
   font-weight: 650;
+}
+
+.field-hint {
+  color: var(--or-text-subtle);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 62ch;
 }
 
 input,

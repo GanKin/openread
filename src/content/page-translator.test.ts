@@ -46,6 +46,30 @@ describe("PageTranslator site rules", () => {
     expect(observed).toHaveLength(1)
     expect(observed[0].textContent).toContain("Rule paragraph")
   })
+
+  it("honors an initial translation-only display mode", async () => {
+    vi.stubGlobal("IntersectionObserver", class {
+      disconnect() {}
+      observe() {}
+      unobserve() {}
+    })
+    vi.stubGlobal("chrome", {
+      runtime: {
+        sendMessage: vi.fn(async () => ({ ok: true, data: [] })),
+      },
+    })
+    document.body.innerHTML = `<main><p>Enough readable text for translation.</p></main>`
+
+    await new PageTranslator().start({
+      providerId: "provider",
+      displayMode: "translation",
+      inputTranslationEnabled: true,
+      progressPosition: "bottom-center",
+      uiLocale: "en",
+    })
+
+    expect(document.documentElement.dataset.openreadDisplayMode).toBe("translation")
+  })
 })
 
 function siteRule(): SiteRulePack {

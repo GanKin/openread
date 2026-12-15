@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { collectTranslatableBlocks } from "./dom-walker"
 
 describe("collectTranslatableBlocks", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it("skips code, form, hidden, and notranslate content", () => {
     document.body.innerHTML = `
       <main>
@@ -42,5 +46,31 @@ describe("collectTranslatableBlocks", () => {
     expect(blocks).toContain(document.getElementById("speaker-link"))
     expect(blocks).not.toContain(document.getElementById("speaker-item"))
     expect(blocks).toContain(document.getElementById("plain-item"))
+  })
+
+  it("skips Dow Jones navigation and ad modules while keeping article copy", () => {
+    vi.stubGlobal("location", {
+      ...window.location,
+      hostname: "www.wsj.com",
+    })
+
+    document.body.innerHTML = `
+      <header>
+        <nav>
+          <a href="/business">Business</a>
+        </nav>
+      </header>
+      <main>
+        <p id="story">Wall Street opened higher after inflation data cooled overnight.</p>
+        <div class="adWrapper" data-type="ad">
+          <p>Sponsored brokerage offer with enough readable marketing text.</p>
+        </div>
+      </main>
+    `
+
+    const blocks = collectTranslatableBlocks(document.body)
+
+    expect(blocks).toHaveLength(1)
+    expect(blocks[0].id).toBe("story")
   })
 })

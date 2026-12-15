@@ -1,3 +1,8 @@
+import { useEffect, useState } from "react"
+import {
+  formatAutoTranslateHosts,
+  parseAutoTranslateHostsText,
+} from "@/shared/auto-translate-hosts"
 import {
   SUPPORTED_UI_LOCALES,
   t,
@@ -113,6 +118,12 @@ export function BasicSettingsView({
             </select>
           </Field>
         </div>
+
+        <AutoTranslateHostsField
+          hosts={config.autoTranslateHosts}
+          locale={locale}
+          onSave={hosts => onUpdateField("autoTranslateHosts", hosts, true)}
+        />
       </SettingsSection>
 
       <SettingsSection
@@ -178,6 +189,43 @@ export function BasicSettingsView({
         </section>
       </SettingsSection>
     </section>
+  )
+}
+
+function AutoTranslateHostsField({
+  hosts,
+  locale,
+  onSave,
+}: {
+  hosts: string[]
+  locale: UiLocale
+  onSave: (hosts: string[]) => void
+}) {
+  const [text, setText] = useState(() => formatAutoTranslateHosts(hosts))
+
+  useEffect(() => {
+    setText(formatAutoTranslateHosts(hosts))
+  }, [hosts])
+
+  return (
+    <Field label={optionsCopy(locale, "autoTranslateHosts")}>
+      <textarea
+        value={text}
+        rows={4}
+        placeholder={optionsCopy(locale, "autoTranslateHostsPlaceholder")}
+        aria-label={optionsCopy(locale, "autoTranslateHosts")}
+        aria-describedby="auto-translate-hosts-hint"
+        onChange={event => setText(event.target.value)}
+        onBlur={() => {
+          const nextHosts = parseAutoTranslateHostsText(text)
+          setText(formatAutoTranslateHosts(nextHosts))
+          onSave(nextHosts)
+        }}
+      />
+      <p id="auto-translate-hosts-hint" className="field-hint">
+        {optionsCopy(locale, "autoTranslateHostsDescription")}
+      </p>
+    </Field>
   )
 }
 

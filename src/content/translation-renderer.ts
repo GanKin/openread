@@ -10,7 +10,12 @@ import {
 import { t, type UiLocale } from "@/shared/i18n"
 import { htmlToText, sanitizeRichHtml } from "@/shared/sanitize"
 import { TRANSLATION_DISPLAY_MODES, type ProgressPosition, type TranslationDisplayMode } from "@/shared/types"
-import type { InlineCodeHint, InlineCodeStyleHint } from "./rich-fragment"
+import type {
+  InlineCodeHint,
+  InlineCodeStyleHint,
+  StyledInlineHint,
+  StyledInlineStyleHint,
+} from "./rich-fragment"
 
 const COPIED_STYLE_PROPERTIES = [
   "fontFamily",
@@ -638,9 +643,15 @@ export function renderTranslation(
   translatedText: string | undefined,
   sourceHtml?: string,
   inlineCodeHints: InlineCodeHint[] = [],
+  styledInlineHints: StyledInlineHint[] = [],
 ): void {
   const sanitized = translatedHtml
-    ? repairTranslatedHtml(sanitizeRichHtml(translatedHtml), sourceHtml, inlineCodeHints)
+    ? repairTranslatedHtml(
+      sanitizeRichHtml(translatedHtml),
+      sourceHtml,
+      inlineCodeHints,
+      styledInlineHints,
+    )
     : ""
   const text = sanitized ? htmlToText(sanitized) : translatedText?.trim()
 
@@ -659,9 +670,11 @@ function repairTranslatedHtml(
   translatedHtml: string,
   sourceHtml: string | undefined,
   inlineCodeHints: InlineCodeHint[],
+  styledInlineHints: StyledInlineHint[],
 ): string {
   const withLinks = repairDroppedSourceLinks(translatedHtml, sourceHtml)
-  return repairInlineCode(withLinks, inlineCodeHints)
+  const withCode = repairInlineCode(withLinks, inlineCodeHints)
+  return repairStyledInlines(withCode, styledInlineHints)
 }
 
 export function renderError(
@@ -998,6 +1011,203 @@ function repairInlineCode(translatedHtml: string, hints: InlineCodeHint[]): stri
   }
 
   return sanitizeRichHtml(template.innerHTML)
+}
+
+function repairStyledInlines(translatedHtml: string, hints: StyledInlineHint[]): string {
+  if (!translatedHtml || hints.length === 0) {
+    return translatedHtml
+  }
+
+  const template = document.createElement("template")
+  template.innerHTML = translatedHtml
+
+  for (const hint of hints) {
+    const existing = findStyledInlineCandidate(template.content, hint)
+    const target = existing ?? wrapFirstStyledInlineOccurrence(template.content, hint)
+    if (!target) {
+      continue
+    }
+
+    target.dataset.openreadInlineStyleApplied = "true"
+    if (hint.href && target.tagName === "A" && !target.getAttribute("href")) {
+      target.setAttribute("href", hint.href)
+    }
+    if (normalizeInlineText(target.textContent) !== hint.text && looksLikeMarketQuote(hint.text)) {
+      target.textContent = hint.text
+    }
+    applyStyledInlineStyle(target, hint.style)
+  }
+
+  return sanitizeRichHtml(template.innerHTML)
+}
+
+function findStyledInlineCandidate(fragment: DocumentFragment, hint: StyledInlineHint): HTMLElement | null {
+  const exact = [...fragment.querySelectorAll<HTMLElement>(hint.tagName)].find(element =>
+    !element.dataset.openreadInlineStyleApplied
+    && normalizeInlineText(element.textContent) === hint.text,
+  )
+  if (exact) {
+    return exact
+  }
+
+  if (!looksLikeMarketQuote(hint.text)) {
+    return null
+  }
+
+  const quote = parseMarketQuote(hint.text)
+  if (!quote) {
+    return null
+  }
+
+  return [...fragment.querySelectorAll<HTMLElement>(`${hint.tagName}, span, a`)].find(element => {
+    if (element.dataset.openreadInlineStyleApplied) {
+      return false
+    }
+    const parsed = parseMarketQuote(element.textContent || "")
+    return !!parsed && parsed.symbol === quote.symbol && parsed.change === quote.change
+  }) ?? null
+}
+
+function wrapFirstStyledInlineOccurrence(
+  fragment: DocumentFragment,
+  hint: StyledInlineHint,
+): HTMLElement | null {
+  const exact = wrapFirstTextOccurrenceAs(fragment, hint.text, hint.tagName, hint.href)
+  if (exact) {
+    return exact
+  }
+
+  if (!looksLikeMarketQuote(hint.text)) {
+    return null
+  }
+
+  const quote = parseMarketQuote(hint.text)
+  if (!quote) {
+    return null
+  }
+
+  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+  while (node) {
+    const textNode = node as Text
+    const value = textNode.textContent ?? ""
+    const match = value.match(marketQuoteFlexiblePattern(quote.symbol, quote.change))
+    if (match && match.index != null) {
+      const replacement = document.createDocumentFragment()
+      const before = value.slice(0, match.index)
+      const after = value.slice(match.index + match[0].length)
+      if (before) {
+        replacement.append(before)
+      }
+      const wrapper = document.createElement(hint.tagName)
+      if (hint.href && hint.tagName === "a") {
+        wrapper.setAttribute("href", hint.href)
+      }
+      wrapper.textContent = hint.text
+      replacement.append(wrapper)
+      if (after) {
+        replacement.append(after)
+      }
+      textNode.replaceWith(replacement)
+      return wrapper
+    }
+    node = walker.nextNode()
+  }
+
+  return null
+}
+
+function wrapFirstTextOccurrenceAs(
+  fragment: DocumentFragment,
+  text: string,
+  tagName: string,
+  href?: string,
+): HTMLElement | null {
+  const walker = document.createTreeWalker(fragment, NodeFilter.SHOW_TEXT)
+  let node = walker.nextNode()
+
+  while (node) {
+    const textNode = node as Text
+    const parent = textNode.parentElement
+    const value = textNode.textContent ?? ""
+    const index = value.indexOf(text)
+
+    if (index >= 0 && (!parent || parent.tagName.toLowerCase() !== tagName)) {
+      const replacement = document.createDocumentFragment()
+      const before = value.slice(0, index)
+      const after = value.slice(index + text.length)
+
+      if (before) {
+        replacement.append(before)
+      }
+
+      const wrapper = document.createElement(tagName)
+      if (href && tagName === "a") {
+        wrapper.setAttribute("href", href)
+      }
+      wrapper.textContent = text
+      replacement.append(wrapper)
+
+      if (after) {
+        replacement.append(after)
+      }
+
+      textNode.replaceWith(replacement)
+      return wrapper
+    }
+
+    node = walker.nextNode()
+  }
+
+  return null
+}
+
+function applyStyledInlineStyle(element: HTMLElement, style: StyledInlineStyleHint): void {
+  if (style.color) {
+    element.style.color = style.color
+  }
+  if (style.backgroundColor) {
+    element.style.backgroundColor = style.backgroundColor
+  }
+  if (style.fontWeight) {
+    element.style.fontWeight = style.fontWeight
+  }
+  if (style.fontStyle) {
+    element.style.fontStyle = style.fontStyle
+  }
+  if (style.textDecoration) {
+    element.style.textDecoration = style.textDecoration
+  }
+}
+
+function looksLikeMarketQuote(text: string): boolean {
+  return !!parseMarketQuote(text)
+}
+
+function parseMarketQuote(text: string): { arrow: string; symbol: string; change: string } | null {
+  const match = normalizeInlineText(text).match(/^([↑↓])?\s*([A-Z]{1,6})\s*([+-]\d+(?:\.\d+)?%)$/)
+  if (!match) {
+    return null
+  }
+  return {
+    arrow: match[1] || "",
+    symbol: match[2],
+    change: match[3],
+  }
+}
+
+function marketQuoteFlexiblePattern(symbol: string, change: string): RegExp {
+  const escapedSymbol = escapeRegExp(symbol)
+  const escapedChange = escapeRegExp(change)
+  return new RegExp(`(?:[↑↓]\\s*)?${escapedSymbol}\\s*${escapedChange}`)
+}
+
+function normalizeInlineText(value: string | null | undefined): string {
+  return (value || "").replace(/\s+/g, " ").trim()
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
 function findUnstyledInlineCode(fragment: DocumentFragment, hint: InlineCodeHint): HTMLElement | null {

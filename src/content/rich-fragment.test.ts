@@ -31,4 +31,42 @@ describe("extractRichFragment", () => {
       },
     })
   })
+
+  it("materializes class-based ticker colors into source html and style hints", () => {
+    const style = document.createElement("style")
+    style.textContent = `
+      .quote-up { color: rgb(16, 128, 67); }
+      .quote-down { color: rgb(196, 84, 48); }
+      a.company { color: rgb(15, 82, 186); text-decoration: underline dotted; }
+    `
+    document.head.appendChild(style)
+    document.body.innerHTML = `
+      <p id="source">
+        <a class="company" href="https://www.wsj.com/market-data/quotes/RL">Ralph Lauren</a>
+        <span class="quote-down">↓ RL -1.43%</span>
+        and
+        <a class="company" href="https://www.wsj.com/market-data/quotes/AMZN">Amazon</a>
+        <span class="quote-up">↑ AMZN +0.35%</span>
+      </p>
+    `
+    const source = document.getElementById("source") as HTMLElement
+
+    const fragment = extractRichFragment(source)
+
+    expect(fragment?.sourceHtml).toContain("color:")
+    expect(fragment?.sourceHtml).toContain("↓ RL -1.43%")
+    expect(fragment?.sourceHtml).toContain("↑ AMZN +0.35%")
+    expect(fragment?.sourceHtml).not.toContain("quote-down")
+    expect(fragment?.styledInlineHints.some(hint =>
+      hint.text === "↓ RL -1.43%" && !!hint.style.color,
+    )).toBe(true)
+    expect(fragment?.styledInlineHints.some(hint =>
+      hint.text === "↑ AMZN +0.35%" && !!hint.style.color,
+    )).toBe(true)
+    expect(fragment?.styledInlineHints.some(hint =>
+      hint.tagName === "a" && hint.text === "Ralph Lauren" && !!hint.style.color,
+    )).toBe(true)
+
+    style.remove()
+  })
 })

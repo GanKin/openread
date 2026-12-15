@@ -57,7 +57,7 @@ export class PageTranslator {
     this.providerId = options.providerId
     this.progressPosition = options.progressPosition
     this.uiLocale = options.uiLocale
-    this.displayMode = "bilingual"
+    this.displayMode = options.displayMode ?? "bilingual"
     this.activeSiteRule = await this.resolveSiteRule(options)
     this.translatedCount = 0
     this.observedElements = new Set()
@@ -191,6 +191,7 @@ export class PageTranslator {
         response.translatedText,
         fragment.sourceHtml,
         fragment.inlineCodeHints,
+        fragment.styledInlineHints,
       )
       this.translatedElements.add(element)
       this.translatedCount += 1

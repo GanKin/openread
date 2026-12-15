@@ -1,4 +1,5 @@
 import { OPENREAD_WRAPPER_CLASS, SKIP_TAGS, TRANSLATABLE_BLOCK_SELECTOR } from "@/shared/dom-rules"
+import { matchesSiteAdaptationSkip } from "@/shared/site-adaptations"
 
 const MIN_TEXT_LENGTH = 8
 const MIN_NAVIGATION_TEXT_LENGTH = 2
@@ -80,6 +81,10 @@ export function shouldSkipElement(element: HTMLElement): boolean {
   }
 
   if (element.closest(".notranslate,[translate='no']")) {
+    return true
+  }
+
+  if (matchesSiteAdaptationSkip(element)) {
     return true
   }
 

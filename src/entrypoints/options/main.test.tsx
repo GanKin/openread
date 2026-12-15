@@ -115,6 +115,25 @@ describe("OptionsApp", () => {
     })
   })
 
+  it("saves auto-translate hosts after blur", async () => {
+    render(<OptionsApp />)
+    const input = await screen.findByLabelText("Auto-translate sites")
+
+    fireEvent.change(input, {
+      target: { value: "https://www.wsj.com\nbarrons.com\n" },
+    })
+    fireEvent.blur(input)
+
+    await waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({
+        payload: expect.objectContaining({
+          autoTranslateHosts: ["wsj.com", "barrons.com"],
+        }),
+        type: "SAVE_CONFIG",
+      }))
+    })
+  })
+
   it("auto-tests a newly added provider once after it is ready and saved", async () => {
     render(<OptionsApp />)
 

@@ -15,7 +15,7 @@ import {
   renderTranslation,
   renderTranslationProgress,
 } from "./translation-renderer"
-import type { InlineCodeHint } from "./rich-fragment"
+import type { InlineCodeHint, StyledInlineHint } from "./rich-fragment"
 
 describe("translation renderer", () => {
   it("renders block translations inside the original source element", () => {
@@ -282,6 +282,51 @@ describe("translation renderer", () => {
     const codes = wrapper.querySelectorAll("code")
     expect(codes).toHaveLength(1)
     expect((codes[0] as HTMLElement).style.backgroundColor).toBe("rgb(38, 27, 35)")
+  })
+
+  it("repairs dropped market-quote styles and restores arrows from source hints", () => {
+    document.body.innerHTML = `<main><p id="source">Ralph Lauren fell.</p></main>`
+    const source = document.getElementById("source") as HTMLElement
+    const wrapper = createLoadingWrapper(source)
+    const hints: StyledInlineHint[] = [
+      {
+        tagName: "a",
+        text: "Ralph Lauren",
+        href: "https://www.wsj.com/market-data/quotes/RL",
+        style: {
+          color: "rgb(15, 82, 186)",
+          textDecoration: "underline dotted",
+        },
+      },
+      {
+        tagName: "span",
+        text: "↓ RL -1.43%",
+        style: { color: "rgb(196, 84, 48)" },
+      },
+      {
+        tagName: "span",
+        text: "↑ AMZN +0.35%",
+        style: { color: "rgb(16, 128, 67)" },
+      },
+    ]
+
+    renderTranslation(
+      wrapper,
+      `Ralph Lauren RL-1.43% 与 Amazon AMZN+0.35% 同步波动。`,
+      undefined,
+      source.innerHTML,
+      [],
+      hints,
+    )
+
+    const company = [...wrapper.querySelectorAll("a")].find(node => node.textContent === "Ralph Lauren")
+    const down = [...wrapper.querySelectorAll("span")].find(node => node.textContent === "↓ RL -1.43%")
+    const up = [...wrapper.querySelectorAll("span")].find(node => node.textContent === "↑ AMZN +0.35%")
+
+    expect(company?.style.color).toBe("rgb(15, 82, 186)")
+    expect(company?.getAttribute("href")).toContain("/quotes/RL")
+    expect(down?.style.color).toBe("rgb(196, 84, 48)")
+    expect(up?.style.color).toBe("rgb(16, 128, 67)")
   })
 })
 
