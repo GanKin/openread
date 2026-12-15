@@ -11,6 +11,7 @@ import {
 } from "@/shared/i18n"
 import {
   PROGRESS_POSITIONS,
+  shouldDisableThinking,
   type ProgressPosition,
   type ProviderConfig,
   type UserConfig,
@@ -316,6 +317,16 @@ function ProviderEditor({
           onChange={event => onChange("apiKey", event.target.value)}
         />
       </Field>
+
+      <SwitchField
+        label={optionsCopy(locale, "disableThinking")}
+        description={optionsCopy(locale, "disableThinkingDescription")}
+        checked={shouldDisableThinking(provider)}
+        onChange={(checked) => {
+          onChange("disableThinking", checked)
+          onBlur()
+        }}
+      />
     </section>
   )
 }

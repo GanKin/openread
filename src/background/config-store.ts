@@ -123,11 +123,15 @@ function normalizeProvider(provider: Partial<ProviderConfig> | undefined): Provi
     return null
   }
 
+  const model = provider.model?.trim() ?? ""
   return {
     id: provider.id?.trim() || crypto.randomUUID(),
     name: provider.name?.trim() || "Provider",
     baseUrl: provider.baseUrl?.trim() ?? "",
     apiKey: provider.apiKey?.trim() ?? "",
-    model: provider.model?.trim() ?? "",
+    model,
+    disableThinking: typeof provider.disableThinking === "boolean"
+      ? provider.disableThinking
+      : undefined,
   }
 }

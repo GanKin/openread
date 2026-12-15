@@ -7,6 +7,11 @@ export interface ProviderConfig {
   baseUrl: string
   apiKey: string
   model: string
+  /**
+   * When true, ask compatible providers (Qwen3, etc.) to skip thinking/reasoning.
+   * Undefined means auto: enabled for Qwen3-family model names.
+   */
+  disableThinking?: boolean
 }
 
 export interface UserConfig {
@@ -192,6 +197,24 @@ export const DEFAULT_PROVIDER_CONFIG: ProviderConfig = {
   baseUrl: "https://api.openai.com/v1",
   apiKey: "",
   model: "gpt-4o-mini",
+}
+
+export function isQwen3FamilyModel(model: string): boolean {
+  const normalized = model.trim().toLowerCase()
+  if (!normalized) {
+    return false
+  }
+
+  return /qwen[\s._-]*3\b/.test(normalized)
+    || /qwen\/qwen3/.test(normalized)
+    || /^qwen3/.test(normalized)
+}
+
+export function shouldDisableThinking(provider: Pick<ProviderConfig, "model" | "disableThinking">): boolean {
+  if (typeof provider.disableThinking === "boolean") {
+    return provider.disableThinking
+  }
+  return isQwen3FamilyModel(provider.model)
 }
 
 export const DEFAULT_USER_CONFIG: UserConfig = {

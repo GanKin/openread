@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest"
-import { DEFAULT_USER_CONFIG } from "@/shared/types"
-import { normalizeBaseUrl, testOpenAICompatibleProvider, translateWithOpenAICompatible } from "./openai-compatible"
+import { DEFAULT_PROVIDER_CONFIG, DEFAULT_USER_CONFIG } from "@/shared/types"
+import {
+  buildChatCompletionRequest,
+  normalizeBaseUrl,
+  stripThinking,
+  testOpenAICompatibleProvider,
+  translateWithOpenAICompatible,
+} from "./openai-compatible"
 
 describe("openai compatible provider", () => {
   it("normalizes base url", () => {
@@ -85,5 +91,70 @@ describe("openai compatible provider", () => {
     expect(response.message).toContain("Provider responded successfully")
     expect(response.message).toContain("测试成功")
     expect(fetcher).toHaveBeenCalledOnce()
+  })
+
+  it("disables thinking for Qwen3 models by default", () => {
+    const body = buildChatCompletionRequest(
+      { ...DEFAULT_PROVIDER_CONFIG, model: "qwen3-8b", disableThinking: undefined },
+      "system",
+      "user",
+    )
+
+    expect(body.enable_thinking).toBe(false)
+    expect(body.chat_template_kwargs).toEqual({ enable_thinking: false })
+  })
+
+  it("does not send thinking flags for OpenAI models even when toggle is on", () => {
+    const body = buildChatCompletionRequest(
+      { ...DEFAULT_PROVIDER_CONFIG, model: "gpt-4o-mini", disableThinking: true },
+      "system",
+      "user",
+    )
+
+    expect(body.enable_thinking).toBeUndefined()
+    expect(body.chat_template_kwargs).toBeUndefined()
+  })
+
+  it("respects an explicit disableThinking=false override on Qwen3", () => {
+    const body = buildChatCompletionRequest(
+      { ...DEFAULT_PROVIDER_CONFIG, model: "Qwen/Qwen3-32B", disableThinking: false },
+      "system",
+      "user",
+    )
+
+    expect(body.enable_thinking).toBeUndefined()
+  })
+
+  it("strips thinking tags from provider content", () => {
+    expect(stripThinking("<think>plan</think><strong>你好</strong>")).toBe("<strong>你好</strong>")
+  })
+
+  it("sends thinking-disable flags when translating with Qwen3", async () => {
+    let requestBody: unknown
+    const fetcher = vi.fn(async (_url, init) => {
+      requestBody = JSON.parse(String(init?.body))
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "<think>x</think>Bonjour" } }],
+      }), { status: 200 })
+    })
+
+    const response = await translateWithOpenAICompatible(
+      {
+        ...DEFAULT_USER_CONFIG,
+        providers: [{
+          ...DEFAULT_USER_CONFIG.providers[0],
+          apiKey: "test-key",
+          model: "qwen3-flash",
+        }],
+      },
+      { id: "1", providerId: DEFAULT_USER_CONFIG.providers[0].id, sourceHtml: "Hello", sourceText: "Hello" },
+      fetcher as unknown as typeof fetch,
+    )
+
+    expect(response.translatedHtml).toBe("Bonjour")
+    expect(requestBody).toMatchObject({
+      enable_thinking: false,
+      chat_template_kwargs: { enable_thinking: false },
+    })
   })
 })

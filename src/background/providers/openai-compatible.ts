@@ -1,6 +1,9 @@
 import { buildProviderPrompt } from "@/shared/prompt"
 import {
   getProviderById,
+  isQwen3FamilyModel,
+  shouldDisableThinking,
+  type ProviderConfig,
   type TestProviderResponse,
   type TranslateFragmentRequest,
   type TranslateFragmentResponse,
@@ -11,6 +14,7 @@ interface ChatCompletionsResponse {
   choices?: Array<{
     message?: {
       content?: string
+      reasoning_content?: string
     }
   }>
   error?: {
@@ -36,14 +40,7 @@ export async function translateWithOpenAICompatible(
         "Content-Type": "application/json",
         Authorization: `Bearer ${provider.apiKey}`,
       },
-      body: JSON.stringify({
-        model: provider.model,
-        temperature: 0.2,
-        messages: [
-          { role: "system", content: prompt.system },
-          { role: "user", content: prompt.user },
-        ],
-      }),
+      body: JSON.stringify(buildChatCompletionRequest(provider, prompt.system, prompt.user)),
     })
 
     const payload = (await response.json().catch(() => ({}))) as ChatCompletionsResponse
@@ -63,7 +60,7 @@ export async function translateWithOpenAICompatible(
 
     return {
       id: fragment.id,
-      translatedHtml: stripCodeFence(content),
+      translatedHtml: stripThinking(stripCodeFence(content)),
     }
   }
   catch (error) {
@@ -104,6 +101,48 @@ export async function testOpenAICompatibleProvider(
 
 export function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/, "")
+}
+
+export function buildChatCompletionRequest(
+  provider: ProviderConfig,
+  systemPrompt: string,
+  userPrompt: string,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    model: provider.model,
+    temperature: 0.2,
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+  }
+
+  if (shouldDisableThinking(provider) && supportsThinkingToggle(provider.model)) {
+    // DashScope / QwenCloud accept top-level enable_thinking.
+    // vLLM / SGLang commonly accept chat_template_kwargs.enable_thinking.
+    body.enable_thinking = false
+    body.chat_template_kwargs = { enable_thinking: false }
+  }
+
+  return body
+}
+
+export function supportsThinkingToggle(model: string): boolean {
+  const normalized = model.trim().toLowerCase()
+  if (!normalized) {
+    return false
+  }
+
+  return isQwen3FamilyModel(normalized)
+    || /^qwen-(plus|flash|turbo)/.test(normalized)
+    || /qwen\/qwen/.test(normalized)
+}
+
+export function stripThinking(value: string): string {
+  return value
+    .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, "")
+    .replace(/<thinking\b[^>]*>[\s\S]*?<\/thinking>/gi, "")
+    .trim()
 }
 
 function stripCodeFence(value: string): string {
