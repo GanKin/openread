@@ -73,4 +73,35 @@ describe("collectTranslatableBlocks", () => {
     expect(blocks).toHaveLength(1)
     expect(blocks[0].id).toBe("story")
   })
+
+  it("on X only collects tweet text bodies and ignores chrome copy", () => {
+    vi.stubGlobal("location", {
+      ...window.location,
+      hostname: "x.com",
+    })
+
+    document.body.innerHTML = `
+      <nav aria-label="Primary"><a href="/home">Home</a></nav>
+      <div data-testid="sidebarColumn">
+        <p>What's happening around the markets today?</p>
+      </div>
+      <main>
+        <article>
+          <div data-testid="tweetText" id="post">
+            One forecast in last week's FOMC projections stood out clearly.
+          </div>
+        </article>
+        <article>
+          <div data-testid="tweetText" id="reply">
+            Throughout US history stocks and commodities have been alter egos.
+          </div>
+        </article>
+        <p id="chrome-copy">Who to follow suggestions should stay untranslated on X.</p>
+      </main>
+    `
+
+    const blocks = collectTranslatableBlocks(document.body)
+
+    expect(blocks.map(block => block.id)).toEqual(["post", "reply"])
+  })
 })

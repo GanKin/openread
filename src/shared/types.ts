@@ -36,6 +36,7 @@ export interface StartTranslationRequest {
   inlineSiteRule?: SiteRulePack
   progressPosition: ProgressPosition
   siteRuleId?: string
+  targetLanguage?: string
   uiLocale: UiLocale
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   adaptationHostsMatch,
   getSiteAdaptationForHost,
+  looksLikeMarketIndexLabel,
   matchesSiteAdaptationSkip,
   normalizeAdaptationHost,
   SITE_ADAPTATIONS,
@@ -16,6 +17,8 @@ describe("site adaptations", () => {
     expect(adaptationHostsMatch("www.marketwatch.com", ["marketwatch.com"])).toBe(true)
     expect(adaptationHostsMatch("example.com", ["wsj.com"])).toBe(false)
     expect(getSiteAdaptationForHost("www.wsj.com")?.id).toBe("dow-jones-news")
+    expect(getSiteAdaptationForHost("x.com")?.id).toBe("x-twitter")
+    expect(getSiteAdaptationForHost("twitter.com")?.id).toBe("x-twitter")
     expect(getSiteAdaptationForHost("news.ycombinator.com")).toBeUndefined()
   })
 
@@ -49,6 +52,50 @@ describe("site adaptations", () => {
 
     expect(matchesSiteAdaptationSkip(navLink, "example.com")).toBe(false)
     expect(matchesSiteAdaptationSkip(adCopy, "example.com")).toBe(false)
-    expect(SITE_ADAPTATIONS).toHaveLength(1)
+    expect(SITE_ADAPTATIONS.map(item => item.id)).toEqual(["dow-jones-news", "x-twitter"])
+  })
+
+  it("skips market index ticker bars on any host", () => {
+    document.body.innerHTML = `
+      <div class="BarronsTheme--markets-bar" data-module="MarketsBar">
+        <a id="dow-futures" href="/quote/DJIA">DJIA Futures</a>
+        <a id="spx-futures" href="/quote/SPX">S&P 500 Futures</a>
+      </div>
+      <main>
+        <p id="story">S&P 500 Futures climbed after inflation cooled overnight.</p>
+      </main>
+    `
+
+    expect(matchesSiteAdaptationSkip(document.getElementById("dow-futures")!, "www.barrons.com")).toBe(true)
+    expect(matchesSiteAdaptationSkip(document.getElementById("spx-futures")!, "www.example-finance.com")).toBe(true)
+    expect(matchesSiteAdaptationSkip(document.getElementById("story")!, "www.barrons.com")).toBe(false)
+  })
+
+  it("recognizes short market-index labels without matching article sentences", () => {
+    expect(looksLikeMarketIndexLabel("DJIA Futures")).toBe(true)
+    expect(looksLikeMarketIndexLabel("S&P 500 Futures")).toBe(true)
+    expect(looksLikeMarketIndexLabel("Nasdaq Futures")).toBe(true)
+    expect(looksLikeMarketIndexLabel("US 10 Year")).toBe(true)
+    expect(looksLikeMarketIndexLabel("WTI Crude")).toBe(true)
+    expect(looksLikeMarketIndexLabel("Brent Crude")).toBe(true)
+    expect(looksLikeMarketIndexLabel("Buy Bitcoin now")).toBe(false)
+    expect(looksLikeMarketIndexLabel("S&P 500 Futures climbed after inflation cooled overnight.")).toBe(false)
+  })
+
+  it("does not skip X tweet text even when chrome selectors wrap the page", () => {
+    document.body.innerHTML = `
+      <nav aria-label="Primary"><a id="home-link" href="/home">Home</a></nav>
+      <div data-testid="sidebarColumn"><span id="trend">Trending now</span></div>
+      <article>
+        <div id="tweet" data-testid="tweetText">One forecast in last week's FOMC projections stood out.</div>
+      </article>
+    `
+
+    expect(matchesSiteAdaptationSkip(document.getElementById("home-link")!, "x.com")).toBe(true)
+    expect(matchesSiteAdaptationSkip(document.getElementById("trend")!, "x.com")).toBe(true)
+    expect(matchesSiteAdaptationSkip(document.getElementById("tweet")!, "x.com")).toBe(false)
+    expect(getSiteAdaptationForHost("x.com")?.translateRootSelectors).toEqual([
+      '[data-testid="tweetText"]',
+    ])
   })
 })

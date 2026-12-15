@@ -3,7 +3,59 @@ export interface SiteAdaptation {
   label: string
   hosts: string[]
   skipSelectors: string[]
+  /**
+   * When set, only these roots are translated (tweet bodies, etc.).
+   * Default page-wide collection is replaced for matching hosts.
+   */
+  translateRootSelectors?: string[]
 }
+
+/**
+ * Always-on skips for market index / quote chrome that should stay in the
+ * source language on any site (Barron's, WSJ, and similar finance pages).
+ */
+export const GLOBAL_SKIP_SELECTORS = [
+  // Market index / futures / quote ticker strips
+  "[data-module*='MarketData']",
+  "[data-module*='MarketsBar']",
+  "[data-module*='MarketBar']",
+  "[data-module*='QuoteBar']",
+  "[data-module*='QuotesBar']",
+  "[data-module*='Ticker']",
+  "[data-module*='IndexBar']",
+  "[data-module='ContinuousQuote']",
+  "[data-module='QuoteStrip']",
+  "[data-testid*='market-data' i]",
+  "[data-testid*='markets-bar' i]",
+  "[data-testid*='quote-bar' i]",
+  "[data-testid*='ticker' i]",
+  "[aria-label*='market data' i]",
+  "[aria-label*='market indexes' i]",
+  "[aria-label*='market indices' i]",
+  "[aria-label*='quotes bar' i]",
+  "[class*='MarketData']",
+  "[class*='market-data' i]",
+  "[class*='MarketsBar']",
+  "[class*='markets-bar' i]",
+  "[class*='MarketBar']",
+  "[class*='market-bar' i]",
+  "[class*='QuoteBar']",
+  "[class*='quote-bar' i]",
+  "[class*='QuotesBar']",
+  "[class*='TickerBar']",
+  "[class*='ticker-bar' i]",
+  "[class*='IndexBar']",
+  "[class*='index-bar' i]",
+  "[class*='QuoteStrip']",
+  "[class*='quote-strip' i]",
+  "[class*='ContinuousQuote']",
+  "[class*='WSJTheme--markets']",
+  "[class*='WSJTheme--quote']",
+  "[class*='BarronsTheme--markets']",
+  "[class*='BarronsTheme--quote']",
+  "[class*='MarketWatch--markets']",
+  "[class*='MarketWatch--quote']",
+] as const
 
 /**
  * Host-specific skip overlays for the default page translator.
@@ -63,6 +115,39 @@ export const SITE_ADAPTATIONS: SiteAdaptation[] = [
       "aside[class*='Ad']",
     ],
   },
+  {
+    id: "x-twitter",
+    label: "X / Twitter feed",
+    hosts: ["x.com", "twitter.com"],
+    // Only post bodies and replies; chrome stays in the source language.
+    translateRootSelectors: [
+      '[data-testid="tweetText"]',
+    ],
+    skipSelectors: [
+      "header",
+      "nav",
+      "[role='navigation']",
+      "[role='tablist']",
+      "[data-testid='sidebarColumn']",
+      "[data-testid='primaryColumn'] nav",
+      "[aria-label='Primary']",
+      "[aria-label='Account menu']",
+      "[data-testid='AppTabBar_Home_Link']",
+      "[data-testid='AppTabBar_Explore_Link']",
+      "[data-testid='AppTabBar_Notifications_Link']",
+      "[data-testid='AppTabBar_Profile_Link']",
+      "[data-testid='SideNav_AccountSwitcher_Button']",
+      "[data-testid='DMDrawer']",
+      "[data-testid='searchBox']",
+      "[data-testid='placementTracking']",
+      "[data-testid='UserCell']",
+      "[data-testid='trend']",
+      "[aria-label='Trending']",
+      "[aria-label='Timeline: Trending now']",
+      "[aria-label='Who to follow']",
+      "[aria-label='Footer']",
+    ],
+  },
 ]
 
 export function normalizeAdaptationHost(hostname: string): string {
@@ -92,7 +177,8 @@ export function getSiteAdaptationSkipSelectors(
   hostname: string,
   adaptations: SiteAdaptation[] = SITE_ADAPTATIONS,
 ): string[] {
-  return getSiteAdaptationForHost(hostname, adaptations)?.skipSelectors ?? []
+  const hostSelectors = getSiteAdaptationForHost(hostname, adaptations)?.skipSelectors ?? []
+  return [...GLOBAL_SKIP_SELECTORS, ...hostSelectors]
 }
 
 export function matchesSiteAdaptationSkip(
@@ -100,12 +186,29 @@ export function matchesSiteAdaptationSkip(
   hostname: string = typeof window !== "undefined" ? window.location.hostname : "",
   adaptations: SiteAdaptation[] = SITE_ADAPTATIONS,
 ): boolean {
-  const selectors = getSiteAdaptationSkipSelectors(hostname, adaptations)
-  if (selectors.length === 0) {
+  const adaptation = getSiteAdaptationForHost(hostname, adaptations)
+  if (adaptation?.translateRootSelectors?.length && isInsideTranslateRoot(element, adaptation.translateRootSelectors)) {
     return false
   }
 
-  return selectors.some(selector => {
+  const selectors = getSiteAdaptationSkipSelectors(hostname, adaptations)
+  if (selectors.some(selector => {
+    try {
+      return !!element.closest(selector)
+    }
+    catch {
+      return false
+    }
+  })) {
+    return true
+  }
+
+  const text = (element.textContent || "").replace(/\s+/g, " ").trim()
+  return looksLikeMarketIndexLabel(text)
+}
+
+export function isInsideTranslateRoot(element: Element, rootSelectors: string[]): boolean {
+  return rootSelectors.some(selector => {
     try {
       return !!element.closest(selector)
     }
@@ -113,4 +216,29 @@ export function matchesSiteAdaptationSkip(
       return false
     }
   })
+}
+
+/**
+ * Short market-index / futures labels such as "DJIA Futures" or "WTI Crude".
+ * Keeps quote-bar chrome untranslated without skipping article sentences.
+ */
+export function looksLikeMarketIndexLabel(text: string): boolean {
+  const normalized = text.replace(/\s+/g, " ").trim()
+  if (!normalized || normalized.length > 28) {
+    return false
+  }
+  if (/[.。!！?？;；]/.test(normalized)) {
+    return false
+  }
+  if (normalized.split(" ").length > 4) {
+    return false
+  }
+
+  if (/^(DJIA|SPX|COMP|NDX|RUT|TNX|CL\.?[1-9]?|BZ\.?[1-9]?|GC\.?[1-9]?|SI\.?[1-9]?)$/i.test(normalized)) {
+    return true
+  }
+
+  return /\b(DJIA|Dow(?:\s+Jones)?(?:\s+Industrial)?(?:\s+Average)?|S&P(?:\s*500)?|Nasdaq|NASDAQ|Russell(?:\s*2000)?|WTI|Brent|US\s*10(?:-|\s+)Year|10(?:-|\s+)Year(?:\s+Treasury)?|Treasury|Crude(?:\s+Oil)?|Gold|Silver)\b/i
+    .test(normalized)
+    && /\b(Futures|Index|Yield|Crude|Oil|Treasury|Year)\b/i.test(normalized)
 }

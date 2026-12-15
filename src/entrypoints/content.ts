@@ -4,6 +4,10 @@ import { resolveUiLocale } from "@/shared/i18n"
 import { isOpenReadMessage, messageError, sendRuntimeMessage, type OpenReadResponse } from "@/shared/messages"
 import { CONFIG_STORAGE_KEY } from "@/shared/storage-keys"
 import { getActiveProvider, type UserConfig } from "@/shared/types"
+import {
+  looksLikeClientErrorPage,
+  waitForAutoTranslateGate,
+} from "@/content/auto-translate-gate"
 import { InputTranslator } from "@/content/input-translator"
 import { PageTranslator } from "@/content/page-translator"
 import { SelectionTranslator } from "@/content/selection-translator"
@@ -168,6 +172,13 @@ async function refreshContentTranslatorConfig(
   }
 }
 
+let autoTranslateStart:
+  | {
+    host: string
+    promise: Promise<void>
+  }
+  | undefined
+
 async function maybeAutoTranslatePage(
   translator: PageTranslator,
   inputTranslator: InputTranslator,
@@ -184,6 +195,39 @@ async function maybeAutoTranslatePage(
     return
   }
 
+  const host = window.location.hostname
+  if (autoTranslateStart?.host === host) {
+    await autoTranslateStart.promise
+    return
+  }
+
+  const promise = startAutoTranslatePage(translator, inputTranslator, selectionTranslator, config)
+  autoTranslateStart = { host, promise }
+  try {
+    await promise
+  }
+  finally {
+    if (autoTranslateStart?.promise === promise) {
+      autoTranslateStart = undefined
+    }
+  }
+}
+
+async function startAutoTranslatePage(
+  translator: PageTranslator,
+  inputTranslator: InputTranslator,
+  selectionTranslator: SelectionTranslator,
+  config: UserConfig,
+): Promise<void> {
+  await waitForAutoTranslateGate()
+
+  if (translator.getState().isActive) {
+    return
+  }
+  if (looksLikeClientErrorPage()) {
+    return
+  }
+
   const uiLocale = resolveUiLocale(config.uiLocale)
   inputTranslator.setPageProvider(
     config.activeProviderId,
@@ -193,13 +237,23 @@ async function maybeAutoTranslatePage(
   )
   selectionTranslator.setPageProvider(config.activeProviderId, uiLocale)
 
+  // Start bilingual first so SPA hydration keeps original nodes visible, then
+  // switch to translation-only after the page has had time to settle.
   await translator.start({
     providerId: config.activeProviderId,
-    displayMode: "translation",
+    displayMode: "bilingual",
     inputTranslationEnabled: config.inputTranslationEnabled,
     progressPosition: config.progressPosition,
+    targetLanguage: config.targetLanguage,
     uiLocale,
   })
+
+  window.setTimeout(() => {
+    if (!translator.getState().isActive || looksLikeClientErrorPage()) {
+      return
+    }
+    translator.setDisplayMode("translation")
+  }, 2500)
 }
 
 function canAutoTranslate(config: UserConfig): boolean {

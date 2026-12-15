@@ -1,12 +1,72 @@
 import { OPENREAD_WRAPPER_CLASS, SKIP_TAGS, TRANSLATABLE_BLOCK_SELECTOR } from "@/shared/dom-rules"
-import { matchesSiteAdaptationSkip } from "@/shared/site-adaptations"
+import {
+  getSiteAdaptationForHost,
+  matchesSiteAdaptationSkip,
+} from "@/shared/site-adaptations"
 
 const MIN_TEXT_LENGTH = 8
 const MIN_NAVIGATION_TEXT_LENGTH = 2
+const MIN_ADAPTED_ROOT_TEXT_LENGTH = 2
 
 export function collectTranslatableBlocks(root: ParentNode = document.body): HTMLElement[] {
+  const hostname = typeof window !== "undefined" ? window.location.hostname : ""
+  const adaptation = getSiteAdaptationForHost(hostname)
+
+  if (adaptation?.translateRootSelectors?.length) {
+    return collectAdaptedTranslatableBlocks(root, adaptation.translateRootSelectors)
+  }
+
   const candidates = [...root.querySelectorAll<HTMLElement>(TRANSLATABLE_BLOCK_SELECTOR)]
   return candidates.filter(isTranslatableBlock)
+}
+
+function collectAdaptedTranslatableBlocks(
+  root: ParentNode,
+  rootSelectors: string[],
+): HTMLElement[] {
+  const blocks: HTMLElement[] = []
+  const seen = new Set<HTMLElement>()
+
+  for (const selector of rootSelectors) {
+    let nodes: HTMLElement[] = []
+    try {
+      nodes = [...root.querySelectorAll<HTMLElement>(selector)]
+    }
+    catch {
+      continue
+    }
+
+    for (const node of nodes) {
+      if (seen.has(node) || !isAdaptedTranslatableRoot(node)) {
+        continue
+      }
+      seen.add(node)
+      blocks.push(node)
+    }
+  }
+
+  return blocks
+}
+
+function isAdaptedTranslatableRoot(element: HTMLElement): boolean {
+  if (shouldSkipElement(element)) {
+    return false
+  }
+
+  if (element.closest(`.${OPENREAD_WRAPPER_CLASS}`)) {
+    return false
+  }
+
+  const text = getElementText(element)
+  if (text.length < MIN_ADAPTED_ROOT_TEXT_LENGTH) {
+    return false
+  }
+
+  if (/^[\d\s.,:%/+\-()]+$/.test(text)) {
+    return false
+  }
+
+  return true
 }
 
 export function isTranslatableBlock(element: HTMLElement): boolean {

@@ -126,6 +126,7 @@ export function PopupApp() {
             providerId: selectedProviderId,
             inputTranslationEnabled: config?.inputTranslationEnabled ?? true,
             progressPosition: config?.progressPosition ?? "bottom-center",
+            targetLanguage: config?.targetLanguage,
             uiLocale: locale,
           })
         : await sendTabMessage(tab.id, type)

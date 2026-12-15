@@ -30,6 +30,7 @@ export class PageTranslator {
   private isActive = false
   private providerId: string | undefined
   private progressPosition: ProgressPosition = "bottom-center"
+  private targetLanguage = ""
   private uiLocale: UiLocale = "en"
   private displayMode: TranslationDisplayMode = "bilingual"
   private activeSiteRule: SiteRulePack | undefined
@@ -56,6 +57,7 @@ export class PageTranslator {
     this.isActive = true
     this.providerId = options.providerId
     this.progressPosition = options.progressPosition
+    this.targetLanguage = options.targetLanguage?.trim() || ""
     this.uiLocale = options.uiLocale
     this.displayMode = options.displayMode ?? "bilingual"
     this.activeSiteRule = await this.resolveSiteRule(options)
@@ -103,6 +105,7 @@ export class PageTranslator {
     this.isActive = false
     this.providerId = undefined
     this.progressPosition = "bottom-center"
+    this.targetLanguage = ""
     this.uiLocale = "en"
     this.displayMode = "bilingual"
     this.activeSiteRule = undefined
@@ -169,7 +172,9 @@ export class PageTranslator {
     if (!providerId) {
       return
     }
-    const wrapper = createLoadingWrapper(element, this.uiLocale)
+    const wrapper = createLoadingWrapper(element, this.uiLocale, {
+      targetLanguage: this.targetLanguage,
+    })
     this.records.set(id, { element, wrapper })
     this.updateProgress()
 
@@ -267,7 +272,11 @@ export class PageTranslator {
     })
   }
 
-  private setDisplayMode(mode: TranslationDisplayMode): void {
+  setDisplayMode(mode: TranslationDisplayMode): void {
+    if (!this.isActive || this.displayMode === mode) {
+      return
+    }
+
     this.displayMode = mode
     applyTranslationDisplayMode(mode)
     this.updateProgress()

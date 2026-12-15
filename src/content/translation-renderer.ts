@@ -617,7 +617,11 @@ export function injectBaseStyles(): void {
   document.documentElement.appendChild(style)
 }
 
-export function createLoadingWrapper(target: HTMLElement, locale: UiLocale = "en"): HTMLElement {
+export function createLoadingWrapper(
+  target: HTMLElement,
+  locale: UiLocale = "en",
+  options: { targetLanguage?: string } = {},
+): HTMLElement {
   const placement = getTranslationPlacement(target)
   ensureSourceWrapper(target)
   const wrapper = document.createElement(getWrapperTag(target, placement))
@@ -625,7 +629,9 @@ export function createLoadingWrapper(target: HTMLElement, locale: UiLocale = "en
   wrapper.dataset.openreadState = "loading"
   wrapper.dataset.openreadPlacement = placement
   wrapper.textContent = placement === "inline" ? "" : t(locale, "translating")
-  copyReadableStyle(target, wrapper)
+  copyReadableStyle(target, wrapper, {
+    stepDownFontSize: shouldStepDownTranslationFontSize(options.targetLanguage),
+  })
 
   if (placement === "inline" || placement === "inside-block") {
     target.appendChild(wrapper)
@@ -801,13 +807,22 @@ export function clearTranslationDisplayMode(): void {
   delete document.documentElement.dataset.openreadDisplayMode
 }
 
-function copyReadableStyle(source: HTMLElement, target: HTMLElement): void {
+function copyReadableStyle(
+  source: HTMLElement,
+  target: HTMLElement,
+  options: { stepDownFontSize?: boolean } = {},
+): void {
   if (target.dataset.openreadPlacement === "inline") {
     return
   }
 
   const style = window.getComputedStyle(source)
   for (const property of COPIED_STYLE_PROPERTIES) {
+    if (property === "fontSize" && options.stepDownFontSize) {
+      target.style.fontSize = stepDownFontSize(style.fontSize)
+      target.dataset.openreadFontStep = "down"
+      continue
+    }
     target.style[property] = style[property]
   }
 
@@ -819,6 +834,33 @@ function copyReadableStyle(source: HTMLElement, target: HTMLElement): void {
   if (marginRight !== "0px") {
     target.style.marginRight = marginRight
   }
+}
+
+export function shouldStepDownTranslationFontSize(targetLanguage: string | undefined): boolean {
+  if (!targetLanguage?.trim()) {
+    return false
+  }
+
+  const normalized = targetLanguage.trim().toLowerCase()
+  return /chinese|中文|汉语|漢語|简体|繁体|繁體|簡體|\bzh([-_]|$)/i.test(normalized)
+}
+
+export function stepDownFontSize(fontSize: string): string {
+  const match = fontSize.trim().match(/^(-?[\d.]+)(px|rem|em|pt)$/i)
+  if (!match) {
+    return fontSize
+  }
+
+  const value = Number.parseFloat(match[1])
+  if (!Number.isFinite(value) || value <= 0) {
+    return fontSize
+  }
+
+  const unit = match[2].toLowerCase()
+  const next = unit === "px"
+    ? Math.max(10, Math.round(value * 0.875 * 10) / 10)
+    : Math.round(value * 0.875 * 1000) / 1000
+  return `${next}${unit}`
 }
 
 function getOrCreateProgressChip(): HTMLElement {

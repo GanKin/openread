@@ -14,6 +14,8 @@ import {
   renderInputStatus,
   renderTranslation,
   renderTranslationProgress,
+  shouldStepDownTranslationFontSize,
+  stepDownFontSize,
 } from "./translation-renderer"
 import type { InlineCodeHint, StyledInlineHint } from "./rich-fragment"
 
@@ -37,6 +39,27 @@ describe("translation renderer", () => {
     expect(document.querySelector(`.${OPENREAD_WRAPPER_CLASS}`)).toBeNull()
     expect(document.querySelector(`.${OPENREAD_SOURCE_CLASS}`)).toBeNull()
     expect(source.textContent).toBe("Hello world")
+  })
+
+  it("steps Chinese translation font size down one level from the source", () => {
+    document.body.innerHTML = `<main><p id="source" style="font-size: 16px">Hello world</p></main>`
+    const source = document.getElementById("source") as HTMLElement
+
+    const chineseWrapper = createLoadingWrapper(source, "zh-CN", {
+      targetLanguage: "Simplified Chinese",
+    })
+    expect(shouldStepDownTranslationFontSize("Simplified Chinese")).toBe(true)
+    expect(stepDownFontSize("16px")).toBe("14px")
+    expect(chineseWrapper.style.fontSize).toBe("14px")
+    expect(chineseWrapper.dataset.openreadFontStep).toBe("down")
+
+    removeAllWrappers()
+
+    const englishWrapper = createLoadingWrapper(source, "en", {
+      targetLanguage: "English",
+    })
+    expect(englishWrapper.style.fontSize).toBe("16px")
+    expect(englishWrapper.dataset.openreadFontStep).toBeUndefined()
   })
 
   it("renders navigation links inline inside the original link", () => {
