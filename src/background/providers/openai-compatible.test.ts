@@ -93,9 +93,9 @@ describe("openai compatible provider", () => {
     expect(fetcher).toHaveBeenCalledOnce()
   })
 
-  it("disables thinking for Qwen3 models by default", () => {
+  it.each(["qwen3-8b", "qwen4", "Qwen/Qwen4-32B", "qwen-4-flash"])("disables thinking for %s by default", (model) => {
     const body = buildChatCompletionRequest(
-      { ...DEFAULT_PROVIDER_CONFIG, model: "qwen3-8b", disableThinking: undefined },
+      { ...DEFAULT_PROVIDER_CONFIG, model, disableThinking: undefined },
       "system",
       "user",
     )
@@ -115,9 +115,9 @@ describe("openai compatible provider", () => {
     expect(body.chat_template_kwargs).toBeUndefined()
   })
 
-  it("respects an explicit disableThinking=false override on Qwen3", () => {
+  it.each(["Qwen/Qwen3-32B", "qwen4-flash"])("respects disableThinking=false on %s", (model) => {
     const body = buildChatCompletionRequest(
-      { ...DEFAULT_PROVIDER_CONFIG, model: "Qwen/Qwen3-32B", disableThinking: false },
+      { ...DEFAULT_PROVIDER_CONFIG, model, disableThinking: false },
       "system",
       "user",
     )

@@ -1,7 +1,7 @@
 import { buildProviderPrompt } from "@/shared/prompt"
 import {
   getProviderById,
-  isQwen3FamilyModel,
+  isQwen3Or4Model,
   shouldDisableThinking,
   type ProviderConfig,
   type TestProviderResponse,
@@ -133,7 +133,7 @@ export function supportsThinkingToggle(model: string): boolean {
     return false
   }
 
-  return isQwen3FamilyModel(normalized)
+  return isQwen3Or4Model(normalized)
     || /^qwen-(plus|flash|turbo)/.test(normalized)
     || /qwen\/qwen/.test(normalized)
 }
