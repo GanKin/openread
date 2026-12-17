@@ -88,7 +88,22 @@ export async function testOpenAICompatibleProvider(
       sourceText: "OpenRead provider test.",
     },
     fetcher,
-  )
+  ).catch(async (error: unknown) => {
+    if (!(error instanceof TypeError && error.message === "Failed to fetch")) {
+      throw error
+    }
+    if (!/^https?:\/\//i.test(provider.baseUrl.trim()) || !URL.canParse(provider.baseUrl)) {
+      throw new Error("Enter a complete Base URL starting with http:// or https://.")
+    }
+    const url = new URL(provider.baseUrl)
+    const granted = await chrome.permissions.contains({
+      origins: [`${url.protocol}//${url.hostname}/*`],
+    }).catch(() => undefined)
+    if (granted === false) {
+      throw new Error(`OpenRead lacks site access to ${url.origin}. Allow this host in Chrome’s extension settings and retry.`)
+    }
+    throw new Error(`Failed to fetch from ${url.origin}. Check the Base URL, browser network permissions and proxy settings. See the extension service worker console for the network error.`)
+  })
   const sample = (response.translatedHtml ?? response.translatedText ?? "").trim()
 
   return {

@@ -7,6 +7,8 @@ import type {
   TranslationDisplayMode,
 } from "@/shared/types"
 import type { SiteRulePack } from "@/shared/site-rules"
+import { getSiteAdaptationForHost } from "@/shared/site-adaptations"
+import { detectSourceLanguage, isChineseLanguage } from "./language"
 import { collectTranslatableBlocks } from "./dom-walker"
 import { extractRichFragment } from "./rich-fragment"
 import { collectRuleTranslatableBlocks, selectRuleForCurrentPage } from "./site-rule-engine"
@@ -24,6 +26,19 @@ import {
 interface TranslationRecord {
   element: HTMLElement
   wrapper: HTMLElement
+}
+
+function isChinesePost(element: HTMLElement): boolean {
+  // Only use the post's own language. X's UI language can differ from the post.
+  if (isChineseLanguage(element.lang)) {
+    return true
+  }
+  if (/^(ja|ko)(?:-|$)/i.test(element.lang)) {
+    return false
+  }
+
+  const text = (element.textContent ?? "").replace(/https?:\/\/\S+|[@$]\w+/gi, " ")
+  return detectSourceLanguage(text).code === "zh"
 }
 
 export class PageTranslator {
@@ -139,9 +154,15 @@ export class PageTranslator {
       return
     }
 
+    const skipChinesePosts = isChineseLanguage(this.targetLanguage)
+      && getSiteAdaptationForHost(window.location.hostname)?.id === "x-twitter"
     let observedNewElement = false
     for (const element of this.collectBlocks(root)) {
       if (this.observedElements.has(element) || this.translatedElements.has(element)) {
+        continue
+      }
+
+      if (skipChinesePosts && isChinesePost(element)) {
         continue
       }
 

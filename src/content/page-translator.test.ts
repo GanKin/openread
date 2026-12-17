@@ -2,6 +2,51 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { SITE_RULE_SCHEMA_VERSION, type SiteRulePack } from "@/shared/site-rules"
 import { PageTranslator } from "./page-translator"
 
+describe("X post translation", () => {
+  it.each([
+    ["Simplified Chinese", ["english", "japanese"]],
+    ["zh-TW", ["english", "japanese"]],
+    ["中文", ["english", "japanese"]],
+    ["English", ["chinese", "english", "japanese", "reply"]],
+  ] as const)("filters posts before observing them for %s", async (targetLanguage, expected) => {
+    const observed: string[] = []
+    vi.stubGlobal("location", { ...window.location, hostname: "x.com" })
+    vi.stubGlobal("IntersectionObserver", class {
+      disconnect() {}
+      observe(element: HTMLElement) {
+        observed.push(element.id)
+      }
+    })
+    vi.stubGlobal("chrome", { runtime: { sendMessage: async () => ({ ok: true, data: [] }) } })
+    document.body.innerHTML = `
+      <article>
+        <div id="chinese" data-testid="tweetText">债跌股涨的时候，先看汇率。 https://t.co/abcdefghij</div>
+        <div id="english" data-testid="tweetText">The market opened higher today.</div>
+        <div id="japanese" data-testid="tweetText">今日の株式市場は上昇した。</div>
+      </article>
+    `
+    const translator = new PageTranslator()
+    try {
+      await translator.start({
+        providerId: "provider",
+        targetLanguage,
+        inputTranslationEnabled: true,
+        progressPosition: "bottom-center",
+        uiLocale: "en",
+      })
+      document.querySelector("article")!.insertAdjacentHTML("beforeend",
+        '<div id="reply" class="text-body letterforms-chirp whitespace-pre-wrap" lang="zh-Hans">$GOOGL 涨了</div>')
+      await Promise.resolve()
+      expect(observed).toEqual(expected)
+      expect(translator.getState().totalCount).toBe(expected.length)
+    }
+    finally {
+      translator.stop()
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
 describe("PageTranslator site rules", () => {
   beforeEach(() => {
     window.history.replaceState({}, "", "/articles/one")

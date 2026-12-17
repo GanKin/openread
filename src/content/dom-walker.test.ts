@@ -74,6 +74,31 @@ describe("collectTranslatableBlocks", () => {
     expect(blocks[0].id).toBe("story")
   })
 
+  it.each([
+    ["www.marketwatch.com", 'class="element--newsletter"'],
+    ["www.barrons.com", 'data-module="NewsletterSignup"'],
+    ["www.wsj.com", 'data-testid="newsletter-card"'],
+    ["www.marketwatch.com", 'class="css-xyz"'],
+  ])("skips newsletter signup cards on %s (%s) without losing nearby copy", (hostname, attributes) => {
+    vi.stubGlobal("location", { ...window.location, hostname })
+    document.body.innerHTML = `
+      <article>
+        <div>
+          <p id="before">The company launched a new financial newsletter this week.</p>
+          <div ${attributes}>
+            <h2><a href="/newsletters">Don’t Short Yourself</a></h2>
+            <h3>Free weekly newsletter</h3>
+            <p>Weekly money tips to help you earn it, stack it and grow it.</p>
+            <div><button>Subscribe</button></div>
+          </div>
+          <p id="after">Analysts expect revenue to increase next year.</p>
+        </div>
+      </article>
+    `
+
+    expect(collectTranslatableBlocks().map(block => block.id)).toEqual(["before", "after"])
+  })
+
   it("on X only collects tweet text bodies and ignores chrome copy", () => {
     vi.stubGlobal("location", {
       ...window.location,
@@ -103,5 +128,69 @@ describe("collectTranslatableBlocks", () => {
     const blocks = collectTranslatableBlocks(document.body)
 
     expect(blocks.map(block => block.id)).toEqual(["post", "reply"])
+  })
+
+  it("on X new layout collects chirp post text from feed and detail pages", () => {
+    vi.stubGlobal("location", {
+      ...window.location,
+      hostname: "x.com",
+    })
+
+    document.body.innerHTML = `
+      <main>
+        <ul>
+          <li>
+            <div class="contents">
+              <div>
+                <article>
+                  <div id="focal" dir="auto" class="text-lead letterforms-chirp whitespace-pre-wrap">
+                    Ah... should I just switch everything over to Mac?
+                  </div>
+                  <form>
+                    <div id="composer" class="text-headline2 letterforms-chirp whitespace-pre-wrap">
+                      Draft reply text that must stay untranslated.
+                    </div>
+                  </form>
+                </article>
+              </div>
+            </div>
+          </li>
+          <li>
+            <div role="article" data-href="/user/status/2">
+              <article role="none">
+                <div id="reply" dir="auto" class="text-body letterforms-chirp whitespace-pre-wrap">
+                  Throughout US history stocks and commodities have been alter egos.
+                </div>
+              </article>
+            </div>
+          </li>
+        </ul>
+        <div id="chrome-chirp" class="letterforms-chirp whitespace-pre-wrap"></div>
+      </main>
+    `
+
+    const blocks = collectTranslatableBlocks(document.body)
+
+    expect(blocks.map(block => block.id).sort()).toEqual(["focal", "reply"])
+  })
+
+  it("includes adapted X post text when scanning from a newly inserted feed entry", () => {
+    vi.stubGlobal("location", {
+      ...window.location,
+      hostname: "x.com",
+    })
+
+    document.body.innerHTML = `
+      <div id="entry" role="article" data-href="/user/status/3">
+        <article role="none">
+          <div id="tweet" class="text-body letterforms-chirp whitespace-pre-wrap">
+            A newly inserted tweet body should be observed from its feed entry.
+          </div>
+        </article>
+      </div>
+    `
+    const entry = document.getElementById("entry")!
+
+    expect(collectTranslatableBlocks(entry).map(block => block.id)).toEqual(["tweet"])
   })
 })

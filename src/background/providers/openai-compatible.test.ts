@@ -93,6 +93,28 @@ describe("openai compatible provider", () => {
     expect(fetcher).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    [false, "lacks site access to http://gwin.local:8080"],
+    [true, "Failed to fetch from http://gwin.local:8080"],
+  ] as const)("diagnoses failed provider requests when host access is %s", async (granted, message) => {
+    const contains = vi.fn().mockResolvedValue(granted)
+    vi.stubGlobal("chrome", { permissions: { contains } })
+    try {
+      const config = {
+        ...DEFAULT_USER_CONFIG,
+        providers: [{ ...DEFAULT_PROVIDER_CONFIG, baseUrl: "http://gwin.local:8080/v1?secret=private" }],
+      }
+      const fetcher = vi.fn().mockRejectedValue(new TypeError("Failed to fetch"))
+      const result = testOpenAICompatibleProvider(config, fetcher)
+      await expect(result).rejects.toThrow(message)
+      await expect(result).rejects.not.toThrow("private")
+      expect(contains).toHaveBeenCalledWith({ origins: ["http://gwin.local/*"] })
+    }
+    finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it.each(["qwen3-8b", "qwen4", "Qwen/Qwen4-32B", "qwen-4-flash"])("disables thinking for %s by default", (model) => {
     const body = buildChatCompletionRequest(
       { ...DEFAULT_PROVIDER_CONFIG, model, disableThinking: undefined },

@@ -9,7 +9,10 @@ import {
   type TranslateFragmentResponse,
   type UserConfig,
 } from "@/shared/types"
+import { detectSourceLanguage } from "./language"
 import { injectBaseStyles } from "./translation-renderer"
+
+export { detectSourceLanguage }
 
 const AUTO_TRANSLATE_DEBOUNCE_MS = 420
 const CARD_GAP = 10
@@ -399,28 +402,6 @@ export async function translateSelectionTextWithRuntime(
     sourceHtml: plainTextToHtml(sourceText),
     sourceText,
   })
-}
-
-export function detectSourceLanguage(text: string): { code: string; label: string } {
-  const hiraganaKatakanaCount = countMatches(text, /[\p{Script=Hiragana}\p{Script=Katakana}]/gu)
-  const hangulCount = countMatches(text, /\p{Script=Hangul}/gu)
-  const hanCount = countMatches(text, /\p{Script=Han}/gu)
-  const latinCount = countMatches(text, /\p{Script=Latin}/gu)
-
-  if (hiraganaKatakanaCount > 0) {
-    return { code: "ja", label: "Japanese" }
-  }
-  if (hangulCount > 0) {
-    return { code: "ko", label: "Korean" }
-  }
-  if (hanCount >= 2 && hanCount >= latinCount) {
-    return { code: "zh", label: "Chinese" }
-  }
-  if (latinCount >= 2) {
-    return { code: "en", label: "English" }
-  }
-
-  return { code: "auto", label: "Auto" }
 }
 
 export function displayLanguageName(language: string, locale: UiLocale): string {
@@ -814,10 +795,6 @@ function clampCardPosition(
     left: clamp(position.left, VIEWPORT_MARGIN, Math.max(viewport.width - width - VIEWPORT_MARGIN, VIEWPORT_MARGIN)),
     top: clamp(position.top, VIEWPORT_MARGIN, Math.max(viewport.height - height - VIEWPORT_MARGIN, VIEWPORT_MARGIN)),
   }
-}
-
-function countMatches(text: string, pattern: RegExp): number {
-  return [...text.matchAll(pattern)].length
 }
 
 function clamp(value: number, min: number, max: number): number {

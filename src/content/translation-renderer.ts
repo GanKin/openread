@@ -1,3 +1,4 @@
+import { isChineseLanguage } from "./language"
 import {
   OPENREAD_ERROR_CLASS,
   OPENREAD_INPUT_STATUS_CLASS,
@@ -837,12 +838,7 @@ function copyReadableStyle(
 }
 
 export function shouldStepDownTranslationFontSize(targetLanguage: string | undefined): boolean {
-  if (!targetLanguage?.trim()) {
-    return false
-  }
-
-  const normalized = targetLanguage.trim().toLowerCase()
-  return /chinese|中文|汉语|漢語|简体|繁体|繁體|簡體|\bzh([-_]|$)/i.test(normalized)
+  return isChineseLanguage(targetLanguage)
 }
 
 export function stepDownFontSize(fontSize: string): string {

@@ -28,15 +28,7 @@ function collectAdaptedTranslatableBlocks(
   const seen = new Set<HTMLElement>()
 
   for (const selector of rootSelectors) {
-    let nodes: HTMLElement[] = []
-    try {
-      nodes = [...root.querySelectorAll<HTMLElement>(selector)]
-    }
-    catch {
-      continue
-    }
-
-    for (const node of nodes) {
+    for (const node of querySelectorAllIncludingRoot(root, selector)) {
       if (seen.has(node) || !isAdaptedTranslatableRoot(node)) {
         continue
       }
@@ -46,6 +38,30 @@ function collectAdaptedTranslatableBlocks(
   }
 
   return blocks
+}
+
+/**
+ * Like querySelectorAll, but also returns `root` when it is an Element that
+ * matches the selector. Needed because MutationObserver often delivers the
+ * translate-root node itself as an addedNode.
+ */
+function querySelectorAllIncludingRoot(
+  root: ParentNode,
+  selector: string,
+): HTMLElement[] {
+  const matches: HTMLElement[] = []
+
+  try {
+    if (root instanceof Element && root.matches(selector) && root instanceof HTMLElement) {
+      matches.push(root)
+    }
+    matches.push(...root.querySelectorAll<HTMLElement>(selector))
+  }
+  catch {
+    return []
+  }
+
+  return matches
 }
 
 function isAdaptedTranslatableRoot(element: HTMLElement): boolean {

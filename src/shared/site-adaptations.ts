@@ -87,6 +87,22 @@ export const SITE_ADAPTATIONS: SiteAdaptation[] = [
       "[class*='BarronsTheme--header']",
       "[class*='MarketWatchHeader']",
 
+      // Newsletter signup cards embedded in articles
+      "[data-module*='newsletter' i]",
+      "[data-testid*='newsletter' i]",
+      "[data-type='newsletter' i]",
+      "[data-component*='newsletter' i]",
+      "aside[aria-label*='newsletter' i]",
+      "aside[class*='newsletter' i]",
+      "form[class*='newsletter' i]",
+      "div.newsletter",
+      ".element--newsletter",
+      "[class*='newsletter-signup' i]",
+      "[class*='newsletterSignup' i]",
+      "[class*='newsletter-card' i]",
+      "[class*='newsletterCard' i]",
+      "[id*='newsletter-signup' i]",
+
       // Ads / sponsored modules
       "[data-type='ad']",
       "[data-module='Ad']",
@@ -120,12 +136,26 @@ export const SITE_ADAPTATIONS: SiteAdaptation[] = [
     label: "X / Twitter feed",
     hosts: ["x.com", "twitter.com"],
     // Only post bodies and replies; chrome stays in the source language.
+    // Live new X web app (verified in-browser on /home and /status/…):
+    //   Feed / replies:
+    //     li > div[role="article"][data-href] > article[role="none"] >
+    //       div.text-body.letterforms-chirp.whitespace-pre-wrap
+    //   Post detail focal post (no role="article"):
+    //     li > div.contents > div > article >
+    //       div.text-lead.letterforms-chirp.whitespace-pre-wrap
+    // Legacy layout still uses data-testid="tweetText".
+    // Scope via article + text-body/text-lead so reply composer
+    // (letterforms-chirp inside form, text-headline2) is excluded.
     translateRootSelectors: [
       '[data-testid="tweetText"]',
+      "article div.text-body.letterforms-chirp.whitespace-pre-wrap",
+      "article div.text-lead.letterforms-chirp.whitespace-pre-wrap",
     ],
     skipSelectors: [
       "header",
       "nav",
+      "form",
+      "[contenteditable='true']",
       "[role='navigation']",
       "[role='tablist']",
       "[data-testid='sidebarColumn']",
@@ -203,8 +233,29 @@ export function matchesSiteAdaptationSkip(
     return true
   }
 
+  if (adaptation?.id === "dow-jones-news" && isNewsletterSignupCopy(element)) {
+    return true
+  }
+
   const text = (element.textContent || "").replace(/\s+/g, " ").trim()
   return looksLikeMarketIndexLabel(text)
+}
+
+// Some cards use generated classes. Require a newsletter label directly
+// inside the card so the surrounding article cannot inherit the match.
+function isNewsletterSignupCopy(element: Element): boolean {
+  const card = element.closest("div, aside, section, form")
+  if (!card || card.childElementCount > 12) {
+    return false
+  }
+
+  const hasLabel = Array.from(card.children).some(child =>
+    child.matches("h2, h3, h4, h5, h6, p, span, strong")
+    && /^(?:free\s+)?(?:(?:daily|weekly|monthly)\s+)?newsletter(?:\s+sign[ -]?up)?$/i.test(child.textContent?.trim() ?? ""),
+  )
+  return hasLabel && Array.from(card.querySelectorAll("button, a, [role='button']")).some(control =>
+    /^(?:subscribe|sign up)$/i.test(control.textContent?.trim() ?? ""),
+  )
 }
 
 export function isInsideTranslateRoot(element: Element, rootSelectors: string[]): boolean {

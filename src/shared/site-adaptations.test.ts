@@ -55,6 +55,20 @@ describe("site adaptations", () => {
     expect(SITE_ADAPTATIONS.map(item => item.id)).toEqual(["dow-jones-news", "x-twitter"])
   })
 
+  it("limits newsletter skips to Dow Jones cards and keeps newsletter articles", () => {
+    document.body.innerHTML = `
+      <article class="newsletter">
+        <div class="newsletter-body"><p id="copy">Our weekly newsletter covers the markets.</p></div>
+        <aside data-module="NewsletterSignup"><p id="offer">Get updates in your inbox.</p></aside>
+      </article>
+    `
+
+    const offer = document.getElementById("offer")!
+    expect(matchesSiteAdaptationSkip(offer, "www.barrons.com")).toBe(true)
+    expect(matchesSiteAdaptationSkip(offer, "example.com")).toBe(false)
+    expect(matchesSiteAdaptationSkip(document.getElementById("copy")!, "www.wsj.com")).toBe(false)
+  })
+
   it("skips market index ticker bars on any host", () => {
     document.body.innerHTML = `
       <div class="BarronsTheme--markets-bar" data-module="MarketsBar">
@@ -96,6 +110,8 @@ describe("site adaptations", () => {
     expect(matchesSiteAdaptationSkip(document.getElementById("tweet")!, "x.com")).toBe(false)
     expect(getSiteAdaptationForHost("x.com")?.translateRootSelectors).toEqual([
       '[data-testid="tweetText"]',
+      "article div.text-body.letterforms-chirp.whitespace-pre-wrap",
+      "article div.text-lead.letterforms-chirp.whitespace-pre-wrap",
     ])
   })
 })
